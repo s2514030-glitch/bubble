@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bubble Pop Nebula - Arcade Bubble Shooter</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: radial-gradient(circle at center, #111827 0%, #050811 100%);
+            color: #ffffff;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            overflow: hidden;
+        }
+
+        .font-arcade {
+            font-family: 'Fredoka', cursive, sans-serif;
+        }
+
+        /* Glassmorphism HUD & Modals */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+        }
+
+        .arcade-btn {
+            transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 10px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .arcade-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .arcade-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-between p-2 sm:p-4 overflow-hidden">
+
+    <!-- TOP HUD BAR -->
+    <header class="w-full max-w-lg glass-panel rounded-2xl px-3.5 py-2.5 flex items-center justify-between z-20">
+        <!-- Score & High Score -->
+        <div class="flex items-center space-x-3 sm:space-x-4">
+            <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Score</div>
+                <div id="hudScore" class="font-arcade text-lg sm:text-xl font-bold text-white leading-none">0</div>
+            </div>
+            <div class="h-7 w-[1px] bg-white/10"></div>
+            <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 flex items-center gap-1">
+                    <i class="fa-solid fa-crown text-[9px]"></i> Best
+                </div>
+                <div id="hudBest" class="font-arcade text-base sm:text-lg font-bold text-amber-300 leading-none">0</div>
+            </div>
+        </div>
+
+        <!-- Level & Combo Pill -->
+        <div class="flex items-center space-x-2">
+            <div id="comboBadge" class="hidden px-2.5 py-1 rounded-full bg-gradient-to-r from-pink-500 to-amber-500 font-arcade text-xs font-bold text-white shadow-lg">
+                2x COMBO
+            </div>
+            <div class="px-3 py-1 rounded-xl bg-indigo-950/90 border border-indigo-400/30 text-center">
+                <div class="text-[9px] font-bold uppercase text-indigo-300 tracking-wider">Level</div>
+                <div id="hudLevel" class="font-arcade text-sm font-bold text-white leading-none">1</div>
+            </div>
+        </div>
+
+        <!-- Audio & Restart Controls -->
+        <div class="flex items-center space-x-1.5">
+            <button id="muteBtn" aria-label="Toggle Sound" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200 transition active:scale-90">
+                <i id="muteIcon" class="fa-solid fa-volume-high text-sm"></i>
+            </button>
+            <button id="restartQuickBtn" aria-label="Restart Game" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200 transition active:scale-90">
+                <i class="fa-solid fa-rotate-right text-sm"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN GAME CANVAS WRAPPER -->
+    <main class="relative flex-1 w-full max-w-lg my-2 flex items-center justify-center min-h-0">
+        <div id="canvasContainer" class="relative w-full h-full flex items-center justify-center rounded-3xl overflow-hidden border-2 border-indigo-400/25 shadow-[0_0_50px_rgba(56,189,248,0.18)] bg-slate-950">
+            <canvas id="gameCanvas" class="block w-full h-full cursor-crosshair"></canvas>
+
+            <!-- BOTTOM FLOATING ACTION BAR (Swap & Power-up Meter) -->
+            <div id="bottomControls" class="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+                <!-- Power-up Charge Meter -->
+                <div class="glass-panel px-3 py-2 rounded-2xl pointer-events-auto flex items-center space-x-2.5">
+                    <div class="relative w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center border border-white/15 overflow-hidden">
+                        <div id="powerChargeFill" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-pink-500 via-purple-500 to-cyan-400 transition-all duration-300" style="height: 0%;"></div>
+                        <i class="fa-solid fa-wand-magic-sparkles text-xs text-white relative z-10"></i>
+                    </div>
+                    <div>
+                        <div class="text-[10px] font-bold uppercase text-slate-400 leading-tight">Combo Power</div>
+                        <div id="powerStatusText" class="font-arcade text-xs font-bold text-cyan-300">Build 3x Combo</div>
+                    </div>
+                </div>
+
+                <!-- Swap Bubble Button -->
+                <button id="swapBtn" class="glass-panel hover:bg-white/15 active:scale-95 pointer-events-auto px-3.5 py-2 rounded-2xl flex items-center space-x-2 border border-cyan-400/30 transition shadow-lg">
+                    <i class="fa-solid fa-repeat text-cyan-400 text-sm"></i>
+                    <span class="font-arcade text-xs font-bold text-white">SWAP</span>
+                    <span class="hidden sm:inline text-[10px] text-slate-400 font-bold bg-white/10 px-1.5 py-0.5 rounded">SPACE</span>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- START SCREEN MODAL -->
+    <div id="startModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-50 p-4">
+        <div class="glass-panel max-w-md w-full rounded-3xl p-6 sm:p-8 text-center border-cyan-400/30">
+            <div class="w-20 h-20 mx-auto mb-4 rounded-3xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-pink-500 flex items-center justify-center shadow-xl animate-float">
+                <i class="fa-solid fa-bahai text-4xl text-white"></i>
+            </div>
+            <h1 class="font-arcade text-3xl sm:text-4xl font-bold bg-gradient-to-r from-cyan-300 via-white to-pink-300 bg-clip-text text-transparent mb-2">
+                BUBBLE NEBULA
+            </h1>
+            <p class="text-slate-300 text-sm mb-6 leading-relaxed">
+                Aim with the laser guide, bounce off walls, and pop clusters of 3+ matching bubbles! Drop unattached islands for massive bonus points.
+            </p>
+
+            <!-- Quick Mechanics Legend -->
+            <div class="grid grid-cols-3 gap-2 mb-6 text-left">
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-2.5">
+                    <div class="text-cyan-400 text-sm mb-1"><i class="fa-solid fa-crosshairs"></i></div>
+                    <div class="font-arcade text-xs font-bold text-white">Bank Shots</div>
+                    <div class="text-[10px] text-slate-400">Bounce off walls to reach tight spots</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-2.5">
+                    <div class="text-pink-400 text-sm mb-1"><i class="fa-solid fa-rainbow"></i></div>
+                    <div class="font-arcade text-xs font-bold text-white">Wildcard</div>
+                    <div class="text-[10px] text-slate-400">Matches any color on contact</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-2.5">
+                    <div class="text-amber-400 text-sm mb-1"><i class="fa-solid fa-bomb"></i></div>
+                    <div class="font-arcade text-xs font-bold text-white">Star Bomb</div>
+                    <div class="text-[10px] text-slate-400">Blasts a wide radius of bubbles</div>
+                </div>
+            </div>
+
+            <button id="startGameBtn" class="w-full py-4 rounded-2xl font-arcade text-lg font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 arcade-btn">
+                PLAY NOW
+            </button>
+        </div>
+    </div>
+
+    <!-- GAME OVER / VICTORY MODAL -->
+    <div id="endModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-50 p-4 hidden">
+        <div class="glass-panel max-w-sm w-full rounded-3xl p-6 sm:p-8 text-center border-white/20">
+            <div id="endIconContainer" class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg">
+                <i id="endIcon" class="fa-solid fa-trophy text-3xl text-white"></i>
+            </div>
+            <h2 id="endTitle" class="font-arcade text-3xl font-bold text-white mb-1">STAGE CLEAR!</h2>
+            <p id="endSubtitle" class="text-slate-300 text-xs mb-6">All bubbles cleared from the nebula!</p>
+
+            <div class="bg-slate-900/80 border border-white/10 rounded-2xl p-4 mb-6 space-y-2.5">
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-slate-400 font-semibold">Final Score</span>
+                    <span id="endScore" class="font-arcade text-xl font-bold text-cyan-300">0</span>
+                </div>
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-slate-400 font-semibold">Best Score</span>
+                    <span id="endBest" class="font-arcade text-lg font-bold text-amber-300">0</span>
+                </div>
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-slate-400 font-semibold">Max Combo</span>
+                    <span id="endCombo" class="font-arcade text-base font-bold text-pink-400">1x</span>
+                </div>
+            </div>
+
+            <button id="nextOrRetryBtn" class="w-full py-3.5 rounded-2xl font-arcade text-base font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-indigo-400 arcade-btn">
+                NEXT LEVEL
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. PROCEDURAL WEB AUDIO API SOUND ENGINE
+         * ============================================================================
+         */
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playShoot() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(280, now);
+                osc.frequency.exponentialRampToValueAtTime(640, now + 0.11);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+
+            playBounce() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(340, now + 0.06);
+
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+
+            playSnap() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(210, now);
+                osc.frequency.exponentialRampToValueAtTime(140, now + 0.05);
+
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            }
+
+            playPop(index = 0) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                // Rising musical pitch for chain pops
+                const baseFreq = 380 * Math.pow(1.07, Math.min(index, 14));
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.09);
+
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            }
+
+            playDrop() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(620, now);
+                osc.frequency.exponentialRampToValueAtTime(180, now + 0.25);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            playBomb() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(36, now + 0.35);
+
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.36);
+            }
+
+            playSwap() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.setValueAtTime(560, now + 0.05);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+
+            playVictory() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.09;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                });
+            }
+
+            playGameOver() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [392.00, 349.23, 329.63, 261.63];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.13;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.32);
+                });
+            }
+        }
+
+        const sfx = new SoundEffects();
+
+        /**
+         * ============================================================================
+         * 2. BUBBLE PALETTE & GAME CONSTANTS
+         * ============================================================================
+         */
+        const BUBBLE_TYPES = [
+            { id: 'ruby',     main: '#ff2e63', light: '#ff8da8', dark: '#990b30', glow: 'rgba(255, 46, 99, 0.5)' },
+            { id: 'cyan',     main: '#00d2ff', light: '#99ecff', dark: '#006880', glow: 'rgba(0, 210, 255, 0.5)' },
+            { id: 'emerald',  main: '#10b981', light: '#86efac', dark: '#065f46', glow: 'rgba(16, 185, 129, 0.5)' },
+            { id: 'amber',    main: '#f59e0b', light: '#fde68a', dark: '#92400e', glow: 'rgba(245, 158, 11, 0.5)' },
+            { id: 'amethyst', main: '#a855f7', light: '#e9d5ff', dark: '#581c87', glow: 'rgba(168, 85, 247, 0.5)' },
+            { id: 'coral',    main: '#fb7185', light: '#fecdd3', dark: '#9f1239', glow: 'rgba(251, 113, 133, 0.5)' }
+        ];
+
+        const COLS_EVEN = 11;
+        const COLS_ODD = 10;
+        const MAX_ROWS = 14;
+        const DANGER_ROW = 11;
+
+        /**
+         * ============================================================================
+         * 3. CORE GAME STATE & CANVAS SETUP
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = 440;
+        let height = 680;
+        let bubbleRadius = 20;
+        let rowHeight = bubbleRadius * Math.sqrt(3);
+        let topOffset = 18;
+        let shooterPos = { x: 220, y: 600 };
+
+        // Hexagonal grid: grid[row][col] = null or { colorIdx, special: null | 'rainbow' | 'bomb', scale: 1 }
+        let grid = [];
+        let activeProjectile = null;
+        let currentBubble = null;
+        let nextBubble = null;
+
+        let aimAngle = -Math.PI / 2;
+        let isPointerDown = false;
+        let gameState = 'START'; // 'START', 'PLAYING', 'ANIMATING', 'GAMEOVER', 'VICTORY'
+
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('bubbleNebulaHighScore') || '0', 10);
+        let level = 1;
+        let comboCount = 0;
+        let maxCombo = 1;
+        let comboCharge = 0; // Reaches 3 to grant a power-up!
+        let shotsUntilCeilingDrop = 6;
+
+        // Visual FX collections
+        let particles = [];
+        let fallingBubbles = [];
+        let floatingTexts = [];
+        let bgStars = [];
+        let screenShake = 0;
+
+        /**
+         * Resize Canvas responsively while keeping crisp internal coordinate math
+         */
+        function resizeCanvas() {
+            const container = document.getElementById('canvasContainer');
+            const rect = container.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            width = rect.width;
+            height = rect.height;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Calculate bubble radius so 11 bubbles fit cleanly across width
+            bubbleRadius = width / (COLS_EVEN * 2);
+            rowHeight = bubbleRadius * Math.sqrt(3);
+            topOffset = bubbleRadius + 10;
+
+            shooterPos = {
+                x: width / 2,
+                y: height - bubbleRadius * 3.1
+            };
+
+            if (bgStars.length === 0) {
+                for (let i = 0; i < 45; i++) {
+                    bgStars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        r: Math.random() * 1.8 + 0.4,
+                        speed: Math.random() * 0.25 + 0.08,
+                        alpha: Math.random() * 0.6 + 0.2
+                    });
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 4. HEXAGONAL GRID COORDINATE & NEIGHBOR HELPERS
+         * ============================================================================
+         */
+        function getColsForRow(row) {
+            return row % 2 === 0 ? COLS_EVEN : COLS_ODD;
+        }
+
+        function getCellCenter(row, col) {
+            const oddOffset = (row % 2 === 1) ? bubbleRadius : 0;
+            const x = oddOffset + bubbleRadius + col * (bubbleRadius * 2);
+            const y = topOffset + row * rowHeight;
+            return { x, y };
+        }
+
+        function getNeighbors(row, col) {
+            const isOdd = row % 2 === 1;
+            const offsets = isOdd
+                ? [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]]
+                : [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]];
+
+            const result = [];
+            for (const [dr, dc] of offsets) {
+                const nr = row + dr;
+                const nc = col + dc;
+                if (nr >= 0 && nr < MAX_ROWS) {
+                    const maxCols = getColsForRow(nr);
+                    if (nc >= 0 && nc < maxCols) {
+                        result.push({ row: nr, col: nc });
+                    }
+                }
+            }
+            return result;
+        }
+
+        /**
+         * Find nearest unoccupied hex grid cell to (x, y)
+         */
+        function findNearestEmptyCell(x, y) {
+            let bestCell = null;
+            let bestDist = Infinity;
+
+            for (let r = 0; r < MAX_ROWS; r++) {
+                const cols = getColsForRow(r);
+                for (let c = 0; c < cols; c++) {
+                    if (!grid[r][c]) {
+                        const pos = getCellCenter(r, c);
+                        const dist = Math.hypot(x - pos.x, y - pos.y);
+                        if (dist < bestDist) {
+                            bestDist = dist;
+                            bestCell = { row: r, col: c };
+                        }
+                    }
+                }
+            }
+            return bestCell;
+        }
+
+        /**
+         * ============================================================================
+         * 5. LEVEL GENERATION & BUBBLE QUEUE MANAGEMENT
+         * ============================================================================
+         */
+        function initLevel(lvl) {
+            level = lvl;
+            grid = Array.from({ length: MAX_ROWS }, (_, r) =>
+                Array(getColsForRow(r)).fill(null)
+            );
+
+            // Number of distinct colors scales gently with level (4 to 6 colors)
+            const colorCount = Math.min(4 + Math.floor((lvl - 1) / 2), BUBBLE_TYPES.length);
+            const initialRows = Math.min(5 + Math.floor((lvl - 1) / 2), 8);
+
+            for (let r = 0; r < initialRows; r++) {
+                const cols = getColsForRow(r);
+                for (let c = 0; c < cols; c++) {
+                    // Create pleasing symmetrical patterns occasionally
+                    const colorIdx = Math.floor(Math.random() * colorCount);
+                    grid[r][c] = {
+                        colorIdx,
+                        special: null,
+                        scale: 1
+                    };
+                }
+            }
+
+            shotsUntilCeilingDrop = Math.max(5, 8 - Math.floor(lvl / 2));
+            activeProjectile = null;
+            fallingBubbles = [];
+            currentBubble = createRandomQueueBubble();
+            nextBubble = createRandomQueueBubble();
+            updateHUD();
+        }
+
+        function getActiveBoardColors() {
+            const active = new Set();
+            for (let r = 0; r < MAX_ROWS; r++) {
+                for (let c = 0; c < getColsForRow(r); c++) {
+                    const cell = grid[r][c];
+                    if (cell && cell.colorIdx !== null) {
+                        active.add(cell.colorIdx);
+                    }
+                }
+            }
+            if (active.size === 0) {
+                const count = Math.min(4 + Math.floor((level - 1) / 2), BUBBLE_TYPES.length);
+                for (let i = 0; i < count; i++) active.add(i);
+            }
+            return Array.from(active);
+        }
+
+        function createRandomQueueBubble() {
+            const colors = getActiveBoardColors();
+            const colorIdx = colors[Math.floor(Math.random() * colors.length)];
+            return { colorIdx, special: null };
+        }
+
+        function swapBubbles() {
+            if (gameState !== 'PLAYING' || activeProjectile) return;
+            const temp = currentBubble;
+            currentBubble = nextBubble;
+            nextBubble = temp;
+            sfx.playSwap();
+        }
+
+        function grantPowerUpBubble() {
+            // Alternate between Rainbow Wildcard and Star Bomb
+            const specialType = Math.random() < 0.55 ? 'rainbow' : 'bomb';
+            currentBubble = { colorIdx: 0, special: specialType };
+            spawnFloatingText(
+                shooterPos.x,
+                shooterPos.y - bubbleRadius * 2.2,
+                specialType === 'rainbow' ? 'RAINBOW WILDCARD!' : 'STAR BOMB READY!',
+                '#38bdf8',
+                16
+            );
+        }
+
+        /**
+         * ============================================================================
+         * 6. SHOOTING, WALL BOUNCE & CLUSTER MATCHING LOGIC
+         * ============================================================================
+         */
+        function shootBubble() {
+            if (gameState !== 'PLAYING' || activeProjectile || !currentBubble) return;
+
+            const speed = bubbleRadius * 0.92;
+            activeProjectile = {
+                x: shooterPos.x,
+                y: shooterPos.y,
+                vx: Math.cos(aimAngle) * speed,
+                vy: Math.sin(aimAngle) * speed,
+                colorIdx: currentBubble.colorIdx,
+                special: currentBubble.special
+            };
+
+            currentBubble = nextBubble;
+            nextBubble = createRandomQueueBubble();
+            sfx.playShoot();
+        }
+
+        function updateProjectile() {
+            if (!activeProjectile) return;
+
+            // Sub-stepping prevents tunneling through bubbles at high speed
+            const steps = 4;
+            const stepVx = activeProjectile.vx / steps;
+            const stepVy = activeProjectile.vy / steps;
+
+            for (let s = 0; s < steps; s++) {
+                activeProjectile.x += stepVx;
+                activeProjectile.y += stepVy;
+
+                // Left & Right Wall Bounce
+                if (activeProjectile.x - bubbleRadius <= 0) {
+                    activeProjectile.x = bubbleRadius;
+                    activeProjectile.vx *= -1;
+                    sfx.playBounce();
+                } else if (activeProjectile.x + bubbleRadius >= width) {
+                    activeProjectile.x = width - bubbleRadius;
+                    activeProjectile.vx *= -1;
+                    sfx.playBounce();
+                }
+
+                // Top Ceiling Collision
+                if (activeProjectile.y - bubbleRadius <= topOffset - bubbleRadius * 0.2) {
+                    snapProjectileToGrid();
+                    return;
+                }
+
+                // Collision with existing bubbles on grid
+                const hitDist = bubbleRadius * 1.78;
+                for (let r = 0; r < MAX_ROWS; r++) {
+                    const cols = getColsForRow(r);
+                    for (let c = 0; c < cols; c++) {
+                        if (grid[r][c]) {
+                            const pos = getCellCenter(r, c);
+                            const dist = Math.hypot(activeProjectile.x - pos.x, activeProjectile.y - pos.y);
+                            if (dist <= hitDist) {
+                                snapProjectileToGrid();
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function snapProjectileToGrid() {
+            const proj = activeProjectile;
+            activeProjectile = null;
+
+            const cell = findNearestEmptyCell(proj.x, proj.y);
+            if (!cell) {
+                triggerGameOver();
+                return;
+            }
+
+            grid[cell.row][cell.col] = {
+                colorIdx: proj.colorIdx,
+                special: proj.special,
+                scale: 1.25 // Pop-in pulse animation
+            };
+
+            sfx.playSnap();
+            resolveBoardAfterSnap(cell.row, cell.col, proj.special);
+        }
+
+        function resolveBoardAfterSnap(row, col, special) {
+            let poppedCells = [];
+
+            if (special === 'bomb') {
+                // Bomb clears target cell + all neighbors within 2 hex rings
+                sfx.playBomb();
+                screenShake = 14;
+                const visited = new Set([`${row},${col}`]);
+                poppedCells.push({ row, col });
+
+                const ring1 = getNeighbors(row, col);
+                for (const n1 of ring1) {
+                    const k1 = `${n1.row},${n1.col}`;
+                    if (!visited.has(k1) && grid[n1.row][n1.col]) {
+                        visited.add(k1);
+                        poppedCells.push(n1);
+                    }
+                    for (const n2 of getNeighbors(n1.row, n1.col)) {
+                        const k2 = `${n2.row},${n2.col}`;
+                        if (!visited.has(k2) && grid[n2.row][n2.col]) {
+                            visited.add(k2);
+                            poppedCells.push(n2);
+                        }
+                    }
+                }
+            } else if (special === 'rainbow') {
+                // Rainbow Wildcard matches all adjacent color clusters
+                const neighborColors = new Set();
+                for (const n of getNeighbors(row, col)) {
+                    const b = grid[n.row][n.col];
+                    if (b && !b.special) neighborColors.add(b.colorIdx);
+                }
+
+                const matchedSet = new Set([`${row},${col}`]);
+                poppedCells.push({ row, col });
+
+                neighborColors.forEach(targetColor => {
+                    const cluster = findColorCluster(row, col, targetColor);
+                    if (cluster.length >= 3) {
+                        for (const item of cluster) {
+                            const key = `${item.row},${item.col}`;
+                            if (!matchedSet.has(key)) {
+                                matchedSet.add(key);
+                                poppedCells.push(item);
+                            }
+                        }
+                    }
+                });
+
+                // Even if no cluster of 3 existed, rainbow pops itself + immediate neighbors
+                if (poppedCells.length < 3) {
+                    for (const n of getNeighbors(row, col)) {
+                        if (grid[n.row][n.col]) poppedCells.push(n);
+                    }
+                }
+            } else {
+                // Standard color matching (BFS flood fill)
+                const targetColor = grid[row][col].colorIdx;
+                const cluster = findColorCluster(row, col, targetColor);
+                if (cluster.length >= 3) {
+                    poppedCells = cluster;
+                }
+            }
+
+            if (poppedCells.length > 0) {
+                comboCount++;
+                maxCombo = Math.max(maxCombo, comboCount);
+                comboCharge++;
+
+                if (poppedCells.length >= 6 || comboCount >= 3) {
+                    screenShake = Math.min(16, 6 + poppedCells.length);
+                }
+
+                // Pop matched bubbles with staggered musical pitch & particle bursts
+                let clusterPoints = 0;
+                poppedCells.forEach((cellPos, idx) => {
+                    const bubble = grid[cellPos.row][cellPos.col];
+                    if (!bubble) return;
+
+                    const center = getCellCenter(cellPos.row, cellPos.col);
+                    const colorDef = BUBBLE_TYPES[bubble.colorIdx] || BUBBLE_TYPES[0];
+                    createBurstParticles(center.x, center.y, bubble.special ? '#ffffff' : colorDef.main, 12);
+
+                    setTimeout(() => sfx.playPop(idx), idx * 28);
+                    grid[cellPos.row][cellPos.col] = null;
+
+                    const pts = 50 * comboCount;
+                    clusterPoints += pts;
+                });
+
+                // Detect & drop unattached floating islands
+                const droppedCount = dropFloatingIslands();
+                const dropBonus = droppedCount * 120 * comboCount;
+                const totalEarned = clusterPoints + dropBonus;
+
+                score += totalEarned;
+                saveHighScore();
+
+                const firstCenter = getCellCenter(row, col);
+                spawnFloatingText(
+                    firstCenter.x,
+                    firstCenter.y,
+                    `+${totalEarned}${comboCount > 1 ? ` (${comboCount}x!)` : ''}`,
+                    '#fde047',
+                    comboCount > 1 ? 20 : 16
+                );
+
+                // Award Combo Power-Up every 3 consecutive combos
+                if (comboCharge >= 3) {
+                    comboCharge = 0;
+                    grantPowerUpBubble();
+                }
+            } else {
+                // Missed match: reset combo & tick ceiling pressure
+                comboCount = 0;
+                shotsUntilCeilingDrop--;
+                if (shotsUntilCeilingDrop <= 0) {
+                    pushCeilingDown();
+                    shotsUntilCeilingDrop = Math.max(5, 8 - Math.floor(level / 2));
+                }
+            }
+
+            updateHUD();
+            checkBoardStatus();
+        }
+
+        /**
+         * BFS flood fill for matching color + wildcard bubbles
+         */
+        function findColorCluster(startRow, startCol, targetColor) {
+            const visited = new Set([`${startRow},${startCol}`]);
+            const queue = [{ row: startRow, col: startCol }];
+            const cluster = [];
+
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                cluster.push(curr);
+
+                for (const n of getNeighbors(curr.row, curr.col)) {
+                    const key = `${n.row},${n.col}`;
+                    if (visited.has(key)) continue;
+
+                    const neighborBubble = grid[n.row][n.col];
+                    if (
+                        neighborBubble &&
+                        (neighborBubble.colorIdx === targetColor || neighborBubble.special === 'rainbow')
+                    ) {
+                        visited.add(key);
+                        queue.push(n);
+                    }
+                }
+            }
+            return cluster;
+        }
+
+        /**
+         * BFS from top ceiling row (row 0) to detect disconnected floating islands
+         */
+        function dropFloatingIslands() {
+            const anchored = new Set();
+            const queue = [];
+
+            // Seed BFS with all existing bubbles in row 0
+            for (let c = 0; c < getColsForRow(0); c++) {
+                if (grid[0][c]) {
+                    const key = `0,${c}`;
+                    anchored.add(key);
+                    queue.push({ row: 0, col: c });
+                }
+            }
+
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                for (const n of getNeighbors(curr.row, curr.col)) {
+                    const key = `${n.row},${n.col}`;
+                    if (!anchored.has(key) && grid[n.row][n.col]) {
+                        anchored.add(key);
+                        queue.push(n);
+                    }
+                }
+            }
+
+            // Any occupied cell not in `anchored` is floating and falls with gravity!
+            let dropped = 0;
+            for (let r = 0; r < MAX_ROWS; r++) {
+                for (let c = 0; c < getColsForRow(r); c++) {
+                    const bubble = grid[r][c];
+                    if (bubble && !anchored.has(`${r},${c}`)) {
+                        const pos = getCellCenter(r, c);
+                        fallingBubbles.push({
+                            x: pos.x,
+                            y: pos.y,
+                            vx: (Math.random() - 0.5) * 3.5,
+                            vy: -2.2 - Math.random() * 2,
+                            colorIdx: bubble.colorIdx,
+                            special: bubble.special,
+                            alpha: 1
+                        });
+                        grid[r][c] = null;
+                        dropped++;
+                    }
+                }
+            }
+
+            if (dropped > 0) {
+                sfx.playDrop();
+            }
+            return dropped;
+        }
+
+        /**
+         * Shift all rows down by 1 and insert a fresh row at top ceiling
+         */
+        function pushCeilingDown() {
+            for (let r = MAX_ROWS - 1; r >= 1; r--) {
+                const cols = getColsForRow(r);
+                const prevCols = getColsForRow(r - 1);
+                for (let c = 0; c < cols; c++) {
+                    grid[r][c] = c < prevCols ? grid[r - 1][c] : null;
+                }
+            }
+
+            const colors = getActiveBoardColors();
+            for (let c = 0; c < getColsForRow(0); c++) {
+                grid[0][c] = {
+                    colorIdx: colors[Math.floor(Math.random() * colors.length)],
+                    special: null,
+                    scale: 1.15
+                };
+            }
+            screenShake = 6;
+            spawnFloatingText(width / 2, topOffset + rowHeight * 1.5, 'CEILING DROP!', '#fb7185', 15);
+        }
+
+        function checkBoardStatus() {
+            let remaining = 0;
+            let lowestRow = 0;
+
+            for (let r = 0; r < MAX_ROWS; r++) {
+                for (let c = 0; c < getColsForRow(r); c++) {
+                    if (grid[r][c]) {
+                        remaining++;
+                        if (r > lowestRow) lowestRow = r;
+                    }
+                }
+            }
+
+            if (remaining === 0) {
+                gameState = 'VICTORY';
+                sfx.playVictory();
+                showEndModal(true);
+            } else if (lowestRow >= DANGER_ROW) {
+                triggerGameOver();
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            sfx.playGameOver();
+            showEndModal(false);
+        }
+
+        /**
+         * ============================================================================
+         * 7. AIMING LASER RAYCAST WITH WALL REFLECTION
+         * ============================================================================
+         */
+        function computeAimPath() {
+            const points = [{ x: shooterPos.x, y: shooterPos.y }];
+            let x = shooterPos.x;
+            let y = shooterPos.y;
+            let vx = Math.cos(aimAngle) * 8;
+            let vy = Math.sin(aimAngle) * 8;
+
+            let bounces = 0;
+            const maxSteps = 220;
+
+            for (let i = 0; i < maxSteps; i++) {
+                x += vx;
+                y += vy;
+
+                if (x - bubbleRadius <= 0) {
+                    x = bubbleRadius;
+                    vx *= -1;
+                    points.push({ x, y });
+                    bounces++;
+                    if (bounces > 2) break;
+                } else if (x + bubbleRadius >= width) {
+                    x = width - bubbleRadius;
+                    vx *= -1;
+                    points.push({ x, y });
+                    bounces++;
+                    if (bounces > 2) break;
+                }
+
+                if (y - bubbleRadius <= topOffset) {
+                    points.push({ x, y });
+                    break;
+                }
+
+                // Check intersection with existing board bubbles
+                let hit = false;
+                const hitDist = bubbleRadius * 1.78;
+                for (let r = 0; r < MAX_ROWS; r++) {
+                    for (let c = 0; c < getColsForRow(r); c++) {
+                        if (grid[r][c]) {
+                            const pos = getCellCenter(r, c);
+                            if (Math.hypot(x - pos.x, y - pos.y) <= hitDist) {
+                                hit = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (hit) break;
+                }
+
+                if (hit) {
+                    points.push({ x, y });
+                    break;
+                }
+            }
+
+            if (points.length === 1) {
+                points.push({ x, y });
+            }
+            return points;
+        }
+
+        /**
+         * ============================================================================
+         * 8. GLOSSY BUBBLE & PARTICLE RENDERING
+         * ============================================================================
+         */
+        function drawGlossyBubble(x, y, radius, colorIdx, special = null, scale = 1, alpha = 1) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(x, y);
+            ctx.scale(scale, scale);
+
+            if (special === 'rainbow') {
+                // Animated Rainbow Wildcard Orb
+                const grad = ctx.createConicGradient(performance.now() * 0.004, 0, 0);
+                grad.addColorStop(0, '#ff2e63');
+                grad.addColorStop(0.2, '#f59e0b');
+                grad.addColorStop(0.4, '#10b981');
+                grad.addColorStop(0.6, '#00d2ff');
+                grad.addColorStop(0.8, '#a855f7');
+                grad.addColorStop(1, '#ff2e63');
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, radius - 0.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Inner star core
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.beginPath();
+                ctx.arc(0, 0, radius * 0.35, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (special === 'bomb') {
+                // Glowing Dark Star Bomb
+                const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, radius * 0.1, 0, 0, radius);
+                grad.addColorStop(0, '#64748b');
+                grad.addColorStop(0.6, '#1e293b');
+                grad.addColorStop(1, '#090d16');
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, radius - 0.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Pulsing Ember Ring
+                const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.01);
+                ctx.strokeStyle = `rgba(251, 146, 60, ${pulse})`;
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                // Bomb Icon
+                ctx.fillStyle = '#fb923c';
+                ctx.font = `bold ${Math.round(radius * 0.95)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('★', 0, 1);
+            } else {
+                // Standard Glossy Shaded Bubble
+                const color = BUBBLE_TYPES[colorIdx] || BUBBLE_TYPES[0];
+                const grad = ctx.createRadialGradient(
+                    -radius * 0.32,
+                    -radius * 0.35,
+                    radius * 0.08,
+                    0,
+                    0,
+                    radius
+                );
+                grad.addColorStop(0, color.light);
+                grad.addColorStop(0.45, color.main);
+                grad.addColorStop(1, color.dark);
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, radius - 0.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Crisp rim outline
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            // Top-left specular glass highlight
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(-radius * 0.32, -radius * 0.34, radius * 0.28, radius * 0.16, -Math.PI / 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function createBurstParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+                const speed = 2 + Math.random() * 4.5;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: 2.5 + Math.random() * 3.5,
+                    color,
+                    alpha: 1
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#ffffff', size = 16) {
+            floatingTexts.push({
+                x: Math.max(60, Math.min(width - 60, x)),
+                y,
+                text,
+                color,
+                size,
+                alpha: 1
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 9. MAIN ANIMATION & RENDER LOOP
+         * ============================================================================
+         */
+        function update() {
+            // Animate background stars
+            bgStars.forEach(s => {
+                s.y += s.speed;
+                if (s.y > height) {
+                    s.y = 0;
+                    s.x = Math.random() * width;
+                }
+            });
+
+            if (screenShake > 0) {
+                screenShake *= 0.84;
+                if (screenShake < 0.3) screenShake = 0;
+            }
+
+            // Smoothly relax bubble snap scale
+            for (let r = 0; r < MAX_ROWS; r++) {
+                for (let c = 0; c < getColsForRow(r); c++) {
+                    const b = grid[r][c];
+                    if (b && b.scale > 1) {
+                        b.scale += (1 - b.scale) * 0.22;
+                        if (Math.abs(b.scale - 1) < 0.01) b.scale = 1;
+                    }
+                }
+            }
+
+            updateProjectile();
+
+            // Update falling unattached island bubbles
+            for (let i = fallingBubbles.length - 1; i >= 0; i--) {
+                const fb = fallingBubbles[i];
+                fb.x += fb.vx;
+                fb.y += fb.vy;
+                fb.vy += 0.42; // Gravity
+
+                if (fb.y > height - bubbleRadius * 2) {
+                    createBurstParticles(fb.x, height - bubbleRadius * 2, BUBBLE_TYPES[fb.colorIdx].main, 8);
+                    fallingBubbles.splice(i, 1);
+                }
+            }
+
+            // Update particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.12;
+                p.alpha -= 0.032;
+                if (p.alpha <= 0) particles.splice(i, 1);
+            }
+
+            // Update floating score texts
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 1.2;
+                ft.alpha -= 0.022;
+                if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            ctx.save();
+            ctx.clearRect(0, 0, width, height);
+
+            // Screen shake offset
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+            }
+
+            // Animated Deep Space Nebula Background
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, '#090d1f');
+            bgGrad.addColorStop(0.55, '#0f172a');
+            bgGrad.addColorStop(1, '#131c36');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            bgStars.forEach(s => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Danger Baseline Warning Line
+            const dangerY = topOffset + DANGER_ROW * rowHeight - bubbleRadius * 0.4;
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+            ctx.setLineDash([8, 8]);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, dangerY);
+            ctx.lineTo(width, dangerY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Aiming Laser Sight Guide
+            if (gameState === 'PLAYING' && !activeProjectile && currentBubble) {
+                const path = computeAimPath();
+                const laserColor = currentBubble.special
+                    ? '#38bdf8'
+                    : BUBBLE_TYPES[currentBubble.colorIdx].light;
+
+                ctx.save();
+                ctx.strokeStyle = laserColor;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([7, 7]);
+                ctx.lineDashOffset = -(performance.now() * 0.04) % 14;
+                ctx.shadowColor = laserColor;
+                ctx.shadowBlur = 10;
+
+                ctx.beginPath();
+                ctx.moveTo(path[0].x, path[0].y);
+                for (let i = 1; i < path.length; i++) {
+                    ctx.lineTo(path[i].x, path[i].y);
+                }
+                ctx.stroke();
+
+                // Target Reticle Dot at end of laser
+                const endPt = path[path.length - 1];
+                ctx.fillStyle = laserColor;
+                ctx.beginPath();
+                ctx.arc(endPt.x, endPt.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Draw Hexagonal Grid Bubbles
+            for (let r = 0; r < MAX_ROWS; r++) {
+                for (let c = 0; c < getColsForRow(r); c++) {
+                    const b = grid[r][c];
+                    if (b) {
+                        const pos = getCellCenter(r, c);
+                        drawGlossyBubble(pos.x, pos.y, bubbleRadius, b.colorIdx, b.special, b.scale);
+                    }
+                }
+            }
+
+            // Draw Active Flying Projectile
+            if (activeProjectile) {
+                drawGlossyBubble(
+                    activeProjectile.x,
+                    activeProjectile.y,
+                    bubbleRadius,
+                    activeProjectile.colorIdx,
+                    activeProjectile.special
+                );
+            }
+
+            // Draw Falling Island Bubbles
+            fallingBubbles.forEach(fb => {
+                drawGlossyBubble(fb.x, fb.y, bubbleRadius, fb.colorIdx, fb.special, 1, fb.alpha);
+            });
+
+            // Draw Shooter Turret Base & Ring
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(shooterPos.x, shooterPos.y, bubbleRadius * 1.48, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Aim Direction Pointer Triangle
+            ctx.translate(shooterPos.x, shooterPos.y);
+            ctx.rotate(aimAngle + Math.PI / 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+            ctx.beginPath();
+            ctx.moveTo(0, -bubbleRadius * 1.85);
+            ctx.lineTo(-7, -bubbleRadius * 1.48);
+            ctx.lineTo(7, -bubbleRadius * 1.48);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Current Loaded Bubble
+            if (currentBubble && !activeProjectile) {
+                drawGlossyBubble(
+                    shooterPos.x,
+                    shooterPos.y,
+                    bubbleRadius,
+                    currentBubble.colorIdx,
+                    currentBubble.special
+                );
+            }
+
+            // Next Bubble Preview Queue (Left of Shooter)
+            if (nextBubble) {
+                const previewX = shooterPos.x - bubbleRadius * 2.3;
+                const previewY = shooterPos.y + bubbleRadius * 0.45;
+                drawGlossyBubble(
+                    previewX,
+                    previewY,
+                    bubbleRadius * 0.68,
+                    nextBubble.colorIdx,
+                    nextBubble.special
+                );
+
+                ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
+                ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('NEXT', previewX, previewY + bubbleRadius * 1.15);
+            }
+
+            // Draw Burst Particles
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Draw Floating Score Popups
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.font = `700 ${ft.size}px "Fredoka", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.lineWidth = 4;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        /**
+         * ============================================================================
+         * 10. HUD, LOCALSTORAGE & INPUT HANDLERS
+         * ============================================================================
+         */
+        function saveHighScore() {
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('bubbleNebulaHighScore', highScore.toString());
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('hudScore').innerText = score.toLocaleString();
+            document.getElementById('hudBest').innerText = highScore.toLocaleString();
+            document.getElementById('hudLevel').innerText = level;
+
+            const comboBadge = document.getElementById('comboBadge');
+            if (comboCount >= 2) {
+                comboBadge.innerText = `${comboCount}x COMBO`;
+                comboBadge.classList.remove('hidden');
+            } else {
+                comboBadge.classList.add('hidden');
+            }
+
+            const chargePct = Math.min(100, Math.round((comboCharge / 3) * 100));
+            document.getElementById('powerChargeFill').style.height = `${chargePct}%`;
+            document.getElementById('powerStatusText').innerText =
+                comboCharge === 0 ? 'Build 3x Combo' : `${comboCharge}/3 Combos`;
+        }
+
+        function showEndModal(isVictory) {
+            const modal = document.getElementById('endModal');
+            const title = document.getElementById('endTitle');
+            const subtitle = document.getElementById('endSubtitle');
+            const iconBox = document.getElementById('endIconContainer');
+            const icon = document.getElementById('endIcon');
+            const btn = document.getElementById('nextOrRetryBtn');
+
+            if (isVictory) {
+                title.innerText = 'STAGE CLEAR!';
+                subtitle.innerText = `Awesome! Ready for Level ${level + 1}?`;
+                iconBox.className = 'w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg';
+                icon.className = 'fa-solid fa-trophy text-3xl text-white';
+                btn.innerText = `PLAY LEVEL ${level + 1}`;
+                btn.onclick = () => {
+                    modal.classList.add('hidden');
+                    gameState = 'PLAYING';
+                    initLevel(level + 1);
+                };
+            } else {
+                title.innerText = 'GAME OVER';
+                subtitle.innerText = 'The bubbles crossed the danger baseline!';
+                iconBox.className = 'w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-rose-500 to-red-700 flex items-center justify-center shadow-lg';
+                icon.className = 'fa-solid fa-burst text-3xl text-white';
+                btn.innerText = 'PLAY AGAIN';
+                btn.onclick = () => {
+                    modal.classList.add('hidden');
+                    score = 0;
+                    comboCount = 0;
+                    maxCombo = 1;
+                    comboCharge = 0;
+                    gameState = 'PLAYING';
+                    initLevel(1);
+                };
+            }
+
+            document.getElementById('endScore').innerText = score.toLocaleString();
+            document.getElementById('endBest').innerText = highScore.toLocaleString();
+            document.getElementById('endCombo').innerText = `${maxCombo}x`;
+            modal.classList.remove('hidden');
+        }
+
+        function updateAimFromClientCoords(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const px = clientX - rect.left;
+            const py = clientY - rect.top;
+
+            // Clicking directly on the shooter swaps the current & next bubble
+            if (Math.hypot(px - shooterPos.x, py - shooterPos.y) <= bubbleRadius * 1.35) {
+                return 'ON_SHOOTER';
+            }
+
+            let angle = Math.atan2(py - shooterPos.y, px - shooterPos.x);
+            // Clamp angle upward so player cannot shoot downward into floor
+            const minAngle = -Math.PI + 0.16;
+            const maxAngle = -0.16;
+            if (angle > 0) {
+                angle = px < shooterPos.x ? minAngle : maxAngle;
+            } else {
+                angle = Math.max(minAngle, Math.min(maxAngle, angle));
+            }
+            aimAngle = angle;
+            return 'AIMING';
+        }
+
+        // Pointer & Touch Events
+        canvas.addEventListener('pointerdown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            sfx.init();
+            const targetZone = updateAimFromClientCoords(e.clientX, e.clientY);
+            if (targetZone === 'ON_SHOOTER') {
+                swapBubbles();
+                return;
+            }
+            isPointerDown = true;
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (gameState !== 'PLAYING') return;
+            updateAimFromClientCoords(e.clientX, e.clientY);
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+            if (!isPointerDown || gameState !== 'PLAYING') return;
+            isPointerDown = false;
+            updateAimFromClientCoords(e.clientX, e.clientY);
+            shootBubble();
+        });
+
+        // Keyboard Support (Spacebar to swap, Left/Right arrows to aim, Up/Enter to shoot)
+        window.addEventListener('keydown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                swapBubbles();
+            } else if (e.code === 'ArrowLeft') {
+                aimAngle = Math.max(-Math.PI + 0.16, aimAngle - 0.05);
+            } else if (e.code === 'ArrowRight') {
+                aimAngle = Math.min(-0.16, aimAngle + 0.05);
+            } else if (e.code === 'ArrowUp' || e.code === 'Enter') {
+                shootBubble();
+            }
+        });
+
+        // UI Button Listeners
+        document.getElementById('startGameBtn').addEventListener('click', () => {
+            sfx.init();
+            document.getElementById('startModal').classList.add('hidden');
+            score = 0;
+            comboCount = 0;
+            maxCombo = 1;
+            comboCharge = 0;
+            gameState = 'PLAYING';
+            initLevel(1);
+        });
+
+        document.getElementById('swapBtn').addEventListener('click', swapBubbles);
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            const isMuted = sfx.toggleMute();
+            const icon = document.getElementById('muteIcon');
+            icon.className = isMuted
+                ? 'fa-solid fa-volume-xmark text-rose-400 text-sm'
+                : 'fa-solid fa-volume-high text-slate-200 text-sm';
+        });
+
+        document.getElementById('restartQuickBtn').addEventListener('click', () => {
+            document.getElementById('endModal').classList.add('hidden');
+            score = 0;
+            comboCount = 0;
+            maxCombo = 1;
+            comboCharge = 0;
+            gameState = 'PLAYING';
+            initLevel(1);
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Initialize on load
+        window.addEventListener('load', () => {
+            resizeCanvas();
+            initLevel(1);
+            updateHUD();
+            requestAnimationFrame(loop);
+        });
+    </script>
+</body>
+</html>
